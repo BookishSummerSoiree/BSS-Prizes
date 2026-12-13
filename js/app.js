@@ -217,6 +217,12 @@ function renderPMSettings() {
       <div id="pm-trash-list">Loading…</div>
     </div>
     <div class="card">
+      <div class="card-title">Swag from authors</div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Adds a "Swag from [Author]" prize (category SWAG) for every author who has said yes to swag in the totes. Safe to press more than once: authors who already have one are skipped.</div>
+      <button class="btn primary" id="pm-swag-btn" onclick="doBackfillSwag()"><i class="ti ti-gift"></i> Add swag for authors who said yes</button>
+      <div id="pm-swag-result" style="font-size:12px;color:var(--text2);margin-top:8px;line-height:1.5"></div>
+    </div>
+    <div class="card">
       <div class="card-title">Item types</div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Types you added yourself can be removed. Prizes using a removed type move to Misc.</div>
       ${(function(){
@@ -368,6 +374,46 @@ boot();
   document.addEventListener('scroll', onScroll, {passive:true, capture:true});
   window.addEventListener('pagehide', save);
 })();
+
+async function doBackfillSwag(){
+  const out=document.getElementById('pm-swag-result'), btn=document.getElementById('pm-swag-btn');
+  const U=window.FIREBASE_DB_URL; if(!U){ showToast('Set the Firebase URL first','error'); return; }
+  const req=async(path,method,body)=>{ const r=await fetch(U+'/'+path+'.json',{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}); if(!r.ok) throw new Error(path+' '+r.status); return method==='GET'?r.json():null; };
+  const slugOf=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+  btn.disabled=true; out.textContent='Checking authors…';
+  try{
+    const [a1,a2,prog]=await Promise.all([req('authors','GET'),req('hq/state/authors','GET'),req('authorProgress','GET')]);
+    const names={}; [a1,a2].forEach(src=>{ if(src) Object.values(src).forEach(a=>{ if(a&&a.name) names[slugOf(a.name)]=String(a.name).trim(); }); });
+    const yes=Object.keys(prog||{}).filter(sl=>prog[sl]&&prog[sl].swag==='yes');
+    let added=0, had=0, noName=[];
+    const now=Date.now();
+    for(const slug of yes){
+      const author=names[slug]; if(!author){ noName.push(slug); continue; }
+      const map=(await req('authorPrizes/'+slug,'GET'))||{};
+      const items=map.items||{};
+      if(items['swag__1']){ const ex=await req('prizes/p_'+items['swag__1'],'GET'); if(ex){ had++; continue; } }
+      let slot=map.slot, next=map.next||0;
+      if(!slot){
+        const all=(await req('authorPrizes','GET'))||{};
+        const used=new Set(Object.keys(all).map(k=>all[k]&&all[k].slot));
+        let h=0; for(let i=0;i<slug.length;i++) h=(h*31+slug.charCodeAt(i))%90000;
+        slot=h+1; while(used.has(slot)) slot=(slot%90000)+1;
+      }
+      next++; const id=1000000+slot*1000+next;
+      await req('prizes/p_'+id,'PUT',{id,name:'Swag from '+author,cat:'SWAG Bag',itemType:'Misc',value:0,paid:0,qty:1,loc:'',
+        notes:'Auto-added from Author Info: the author is adding swag to the tote bags.',donorType:'author',donor:author,donorPronoun:'her',
+        needTag:false,tagMade:false,tagPrinted:false,tagAttached:false,onTote:false,tagGenerated:false,donationTagType:'other',
+        source:'author-info',authorSlug:slug,donationKey:'swag__1',photos:[],_created:now,_mod:now});
+      items['swag__1']=id;
+      await req('authorPrizes/'+slug,'PUT',{slot,next,name:author,items,at:now});
+      added++;
+    }
+    out.innerHTML='Added <b>'+added+'</b> swag prize'+(added===1?'':'s')+'. '+(had?had+' already had one. ':'')+(noName.length?'Couldn\'t match a name for: '+escHtml(noName.join(', '))+'. ':'')+'<br>'+yes.length+' author'+(yes.length===1?'':'s')+' said yes so far. Authors not shown as yes are filled in by HQ every few minutes, so press again later if someone is missing.';
+    if(added&&typeof loadAll==="function") try{ loadAll(); }catch(e){}
+    showToast(added?('Added '+added+' swag prize'+(added===1?'':'s')):'Nothing new to add');
+  }catch(e){ out.textContent='That didn\'t work ('+e.message+'). Try again in a moment.'; }
+  btn.disabled=false;
+}
 
 async function doRemoveItemType(name){
   if(!confirm('Remove the item type "'+name+'"? Prizes using it will move to Misc.')) return;
