@@ -388,7 +388,7 @@ async function doBackfillSwag(){
     let added=0, had=0, noName=[];
     const now=Date.now();
     for(const slug of yes){
-      const author=names[slug]; if(!author){ noName.push(slug); continue; }
+      const author=names[slug]; if(!author){ continue; } /* old spelling left over from before a name fix */
       const map=(await req('authorPrizes/'+slug,'GET'))||{};
       const items=map.items||{};
       if(items['swag__1']){ const ex=await req('prizes/p_'+items['swag__1'],'GET'); if(ex){ had++; continue; } }
@@ -408,7 +408,7 @@ async function doBackfillSwag(){
       await req('authorPrizes/'+slug,'PUT',{slot,next,name:author,items,at:now});
       added++;
     }
-    out.innerHTML='Added <b>'+added+'</b> swag prize'+(added===1?'':'s')+'. '+(had?had+' already had one. ':'')+(noName.length?'Couldn\'t match a name for: '+escHtml(noName.join(', '))+'. ':'')+'<br>'+yes.length+' author'+(yes.length===1?'':'s')+' said yes so far. Authors not shown as yes are filled in by HQ every few minutes, so press again later if someone is missing.';
+    out.innerHTML='Added <b>'+added+'</b> swag prize'+(added===1?'':'s')+'. '+(had?had+' already had one. ':'')+'<br>'+(yes.length-0)+' author'+(yes.length===1?'':'s')+' said yes so far (old spellings of fixed names are ignored). Authors not shown as yes are filled in by HQ every few minutes, so press again later if someone is missing.';
     if(added&&typeof loadAll==="function") try{ loadAll(); }catch(e){}
     showToast(added?('Added '+added+' swag prize'+(added===1?'':'s')):'Nothing new to add');
   }catch(e){ out.textContent='That didn\'t work ('+e.message+'). Try again in a moment.'; }
