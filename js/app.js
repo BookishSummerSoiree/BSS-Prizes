@@ -217,6 +217,12 @@ function renderPMSettings() {
       <div id="pm-trash-list">Loading…</div>
     </div>
     <div class="card">
+      <div class="card-title">Authors without a BINGO book</div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Shows which authors don't have a book prize in the BINGO category yet, and what they told Author Info about donating.</div>
+      <button class="btn primary" id="pm-bingo-btn" onclick="doBingoCheck()"><i class="ti ti-list-check"></i> Check authors</button>
+      <div id="pm-bingo-result" style="font-size:13px;color:var(--text2);margin-top:8px;line-height:1.6"></div>
+    </div>
+    <div class="card">
       <div class="card-title">Swag from authors</div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Adds a "Swag from [Author]" prize (category SWAG) for every author who has said yes to swag in the totes. Safe to press more than once: authors who already have one are skipped.</div>
       <button class="btn primary" id="pm-swag-btn" onclick="doBackfillSwag()"><i class="ti ti-gift"></i> Add swag for authors who said yes</button>
@@ -374,6 +380,36 @@ boot();
   document.addEventListener('scroll', onScroll, {passive:true, capture:true});
   window.addEventListener('pagehide', save);
 })();
+
+async function doBingoCheck(){
+  const out=document.getElementById('pm-bingo-result'), btn=document.getElementById('pm-bingo-btn');
+  const U=window.FIREBASE_DB_URL; if(!U){ showToast('Set the Firebase URL first','error'); return; }
+  const get=async p=>{ const r=await fetch(U+'/'+p+'.json'); if(!r.ok) throw new Error(p+' '+r.status); return r.json(); };
+  const slugOf=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+  btn.disabled=true; out.textContent='Checking…';
+  try{
+    const [a1,a2,prog,prizes]=await Promise.all([get('authors'),get('hq/state/authors'),get('authorProgress'),get('prizes')]);
+    const names={}; [a1,a2].forEach(src=>{ if(src) Object.values(src).forEach(a=>{ if(a&&a.name) names[slugOf(a.name)]=String(a.name).trim(); }); });
+    const has={}, any={};
+    Object.values(prizes||{}).forEach(p=>{
+      if(!p||p.deleted) return;
+      const sl=p.authorSlug||slugOf(p.donor||p.author||'');
+      if(!sl) return;
+      any[sl]=(any[sl]||0)+1;
+      if(p.cat==='BINGO'&&p.itemType==='Book') has[sl]=(has[sl]||0)+1;
+    });
+    const slugs=Object.keys(names).sort((x,y)=>names[x].localeCompare(names[y]));
+    const missing=slugs.filter(sl=>!has[sl]);
+    const say=sl=>{ const pr=(prog&&prog[sl]&&prog[sl].prizes)||''; const n=prog&&prog[sl]&&prog[sl].prizeCount;
+      if(pr==='no') return 'said no to donating prizes';
+      if(pr==='undecided') return 'undecided about donating';
+      if(pr==='yes') return 'said yes'+(n?' ('+n+')':'')+', but no BINGO book listed yet';
+      return 'no answer yet'; };
+    const rows=missing.map(sl=>'<div style="padding:5px 0;border-bottom:.5px solid var(--border)"><b>'+escHtml(names[sl])+'</b><br><span style="font-size:12px;color:var(--text3)">'+say(sl)+(any[sl]?' · has '+any[sl]+' other prize'+(any[sl]===1?'':'s'):'')+'</span></div>').join('');
+    out.innerHTML='<b>'+(slugs.length-missing.length)+' of '+slugs.length+'</b> authors have a BINGO book.'+(missing.length?'<div style="margin-top:8px">Still missing ('+missing.length+'):</div>'+rows:' Everyone has one!');
+  }catch(e){ out.textContent='That didn\'t work ('+e.message+'). Try again in a moment.'; }
+  btn.disabled=false;
+}
 
 async function doBackfillSwag(){
   const out=document.getElementById('pm-swag-result'), btn=document.getElementById('pm-swag-btn');
