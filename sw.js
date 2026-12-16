@@ -1,5 +1,5 @@
-// v20261216a
-const CACHE = 'soiree-prizes-20261216a';
+// v20261216b
+const CACHE = 'soiree-prizes-20261216b';
 const PRECACHE_URLS = [
   'index.html',
   'bookmark-print.html',
